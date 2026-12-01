@@ -115,7 +115,7 @@ let tickHandle = null;
 let lastTick = 0;
 
 function fmt(s) {
-  s = Math.max(0, Math.ceil(s));
+  s = Math.max(0, Math.floor(s));
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 }
 
@@ -137,6 +137,12 @@ function stopClock() {
 
 function startClock(side) {
   if (!timedGame) return;
+  // Settle time used by the side that was running, so fast AI replies
+  // (shorter than one 200ms tick) are still charged to its clock.
+  if (activeSide) {
+    const now = Date.now();
+    timeLeft[activeSide] = Math.max(0, timeLeft[activeSide] - (now - lastTick) / 1000);
+  }
   activeSide = side;
   lastTick = Date.now();
   if (!tickHandle) tickHandle = setInterval(tick, 200);
@@ -231,11 +237,19 @@ async function aiTurn() {
   render();
 
   const depth = document.getElementById('depth').value;
+  const t0 = Date.now();
   const data = await post('/api/ai', { board: board, depth: depth, rights: rights });
+  // The engine answers almost instantly, so pretend to "think" for a
+  // human-like time (longer at higher strength) so the AI clock really runs.
+  const minThink = (1000 + Math.random() * 1500) * (0.6 + 0.4 * depth);
+  const wait = minThink - (Date.now() - t0);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
   if (gameOver) return;
   locked = false;
 
   if (!data.ok) { stopClock(); setStatus(data.message || 'Engine error', 'loss'); return; }
+  if (timedGame && activeSide === 'b') tick(); // charge the AI's thinking time immediately
+  if (gameOver) return;
 
   if (data.move) {
     const from = squareToIdx(data.move.slice(0, 2));
