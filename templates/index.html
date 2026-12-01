@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChessBrain Lite - C Minimax AI</title>
+  <link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+
+  <h1>&#9822; ChessBrain Lite</h1>
+  <div class="subtitle">
+    You play White &bull; the AI is <b>Minimax + Alpha-Beta in C</b> &bull; connected by Python
+  </div>
+
+  <div id="status">Click a white piece, then click its destination square.</div>
+
+  <div id="board-wrap">
+    <div id="board"></div>
+  </div>
+
+  <div id="controls">
+    <button id="newGame">New Game</button>
+    <label>AI strength:
+      <select id="depth">
+        <option value="1">Easy (depth 1)</option>
+        <option value="2">Medium (depth 2)</option>
+        <option value="3" selected>Hard (depth 3)</option>
+        <option value="4">Very Hard (depth 4)</option>
+        <option value="5">Extreme (depth 5)</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="legend">
+    Pieces: white moves first. Click your piece, then click where it should go.
+    Illegal moves are rejected by the C engine. Pawns auto-promote to queens.
+    Castling IS supported: move your king two squares (e1-g1 or e1-c1) when the
+    rook and path are clear.
+  </div>
+
+  <script src="static/script.js"></script>
+</body>
+</html>
