@@ -106,15 +106,96 @@ async function post(url, body) {
   return res.json();
 }
 
+/* ---------- Clocks ---------- */
+
+let timeLeft = { w: 0, b: 0 };  // seconds remaining
+let activeSide = null;          // 'w' | 'b' | null (stopped)
+let timedGame = false;
+let tickHandle = null;
+let lastTick = 0;
+
+function fmt(s) {
+  s = Math.max(0, Math.ceil(s));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function drawClocks() {
+  for (const [side, id] of [['w', 'white'], ['b', 'black']]) {
+    document.getElementById('time-' + id).textContent = timedGame ? fmt(timeLeft[side]) : '--:--';
+    const box = document.getElementById('clock-' + id);
+    box.classList.toggle('active', activeSide === side);
+    box.classList.toggle('low', timedGame && timeLeft[side] <= 10);
+  }
+}
+
+function stopClock() {
+  clearInterval(tickHandle);
+  tickHandle = null;
+  activeSide = null;
+  drawClocks();
+}
+
+function startClock(side) {
+  if (!timedGame) return;
+  activeSide = side;
+  lastTick = Date.now();
+  if (!tickHandle) tickHandle = setInterval(tick, 200);
+  drawClocks();
+}
+
+function tick() {
+  const now = Date.now();
+  timeLeft[activeSide] -= (now - lastTick) / 1000;
+  lastTick = now;
+  if (timeLeft[activeSide] <= 0) {
+    timeLeft[activeSide] = 0;
+    const loser = activeSide;
+    stopClock();
+    locked = true;
+    gameOver = true;
+    selected = -1;
+    setStatus(loser === 'w' ? 'Time out! You lose on time.' : 'AI ran out of time. You win!',
+              loser === 'w' ? 'loss' : 'win');
+    render();
+    return;
+  }
+  drawClocks();
+}
+
+function resetClocks() {
+  stopClock();
+  const mins = parseInt(document.getElementById('timeControl').value, 10);
+  timedGame = mins > 0;
+  timeLeft = { w: mins * 60, b: mins * 60 };
+  drawClocks();
+}
+
+/* ---------- Board theme ---------- */
+
+const themeEl = document.getElementById('theme');
+function applyTheme() {
+  boardEl.className = 'theme-' + themeEl.value;
+  try { localStorage.setItem('cb-theme', themeEl.value); } catch (e) {}
+}
+themeEl.onchange = applyTheme;
+try {
+  const saved = localStorage.getItem('cb-theme');
+  if (saved) themeEl.value = saved;
+} catch (e) {}
+document.getElementById('timeControl').onchange = () => document.getElementById('newGame').click();
+
 /* ---------- Interaction ---------- */
+
+let gameOver = false;
 
 function selectPiece(idx) {
   selected = (selected === idx) ? -1 : idx;
+  if (!tickHandle && timedGame && !gameOver) startClock('w'); // white's clock starts on first click
   render();
 }
 
 async function tryMove(from, to) {
-  if (locked) return;
+  if (locked || gameOver) return;
   const move = idxToSquare(from) + idxToSquare(to);
   selected = -1;
   locked = true;
@@ -122,6 +203,7 @@ async function tryMove(from, to) {
 
   // The C engine validates the move via the Python server
   const data = await post('/api/human', { board: board, move: move, rights: rights });
+  if (gameOver) return;
   if (!data.ok) {
     locked = false;
     setStatus('Illegal move: ' + move + '. Try again.', 'loss');
@@ -135,22 +217,25 @@ async function tryMove(from, to) {
   locked = false;
   render();
 
-  if (data.status === 'checkmate') { setStatus(data.message, 'win'); locked = true; return; }
-  if (data.status === 'stalemate') { setStatus(data.message, 'win'); locked = true; return; }
+  if (data.status === 'checkmate' || data.status === 'stalemate') {
+    setStatus(data.message, 'win'); locked = true; gameOver = true; stopClock(); return;
+  }
 
   await aiTurn();
 }
 
 async function aiTurn() {
   locked = true;
+  startClock('b');
   setStatus('AI is thinking (Minimax in C)...', 'think');
   render();
 
   const depth = document.getElementById('depth').value;
   const data = await post('/api/ai', { board: board, depth: depth, rights: rights });
+  if (gameOver) return;
   locked = false;
 
-  if (!data.ok) { setStatus(data.message || 'Engine error', 'loss'); return; }
+  if (!data.ok) { stopClock(); setStatus(data.message || 'Engine error', 'loss'); return; }
 
   if (data.move) {
     const from = squareToIdx(data.move.slice(0, 2));
@@ -161,12 +246,14 @@ async function aiTurn() {
   board = data.board;
   render();
 
-  if (data.status === 'checkmate' || data.status === 'over')
-    setStatus(data.message, 'loss');
-  else if (data.status === 'stalemate')
-    setStatus(data.message, 'win');
-  else
+  if (data.status === 'checkmate' || data.status === 'over') {
+    setStatus(data.message, 'loss'); gameOver = true; locked = true; stopClock();
+  } else if (data.status === 'stalemate') {
+    setStatus(data.message, 'win'); gameOver = true; locked = true; stopClock();
+  } else {
     setStatus('AI played ' + (data.move || '') + '. Your turn.');
+    startClock('w');
+  }
 }
 
 /* ---------- New game ---------- */
@@ -177,9 +264,13 @@ document.getElementById('newGame').onclick = () => {
   locked = false;
   lastMove = [];
   rights = 'KQkq';
+  gameOver = false;
+  resetClocks();
   setStatus('New game. You are White - your move.');
   render();
 };
 
+applyTheme();
+resetClocks();
 render();
 setStatus('You are White. Click a piece to start.');
