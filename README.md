@@ -89,6 +89,17 @@ Depth 6 is slow. In a test after 1.e4 on one PC, depths 1 to 5 answered in well 
 - No draw detection other than stalemate (no repetition or 50-move rule)
 - You always play White
 
+## Tests
+
+The tests build the engine into a temporary copy, so nothing in your folder changes. They need `gcc`.
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Each test covers a bug that really happened: a wrong or relative engine path (the server answers 500), a misnamed `static` folder (the CSS and JavaScript answer 404), and captures on the board. The browser test is skipped unless Playwright and a Chromium browser are installed.
+
 ## License
 
 No license specified yet.
